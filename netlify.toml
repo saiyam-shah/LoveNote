@@ -1,0 +1,11 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+# Static site: one HTML file, no dependencies and no build command.
+[build]
+  publish = "."
+
+# The page is lovenote.html, not index.html, so serve it at the site root.
+[[redirects]]
+  from = "/"
+  to = "/lovenote.html"
+  status = 200
