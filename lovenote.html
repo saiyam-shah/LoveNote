@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>LoveNote</title>
+
+    <!-- PWA & iOS Home Screen Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="LoveNote">
+    <meta name="theme-color" content="#fdf4f5">
+    <meta name="mobile-web-app-capable" content="yes">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: Inter & Playfair Display -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;1,400&display=swap" rel="stylesheet">
+
+    <style>
+        /* Base Typography & Smooth Animations */
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            background: linear-gradient(135deg, #fdf4f5 0%, #fef9f3 50%, #f5f0f6 100%);
+            min-height: 100vh;
+            min-height: -webkit-fill-available;
+            overflow-x: hidden;
+        }
+
+        .font-serif-romantic {
+            font-family: 'Playfair Display', Georgia, serif;
+        }
+
+        /* Glassmorphism Card Style */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.72);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.85);
+            box-shadow: 0 20px 50px -12px rgba(219, 130, 148, 0.14),
+                        0 4px 12px -2px rgba(0, 0, 0, 0.03);
+        }
+
+        /* Ambient Soft Blobs */
+        .ambient-blob {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(80px);
+            z-index: 0;
+            pointer-events: none;
+            opacity: 0.55;
+            animation: floatSlow 16s ease-in-out infinite alternate;
+        }
+
+        @keyframes floatSlow {
+            0% { transform: translate(0px, 0px) scale(1); }
+            100% { transform: translate(24px, -18px) scale(1.06); }
+        }
+
+        /* Gentle Fade Update Animation */
+        .note-fade {
+            animation: noteFadeIn 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes noteFadeIn {
+            0% { opacity: 0; transform: translateY(8px) scale(0.985); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        /* Subtle Toast Transition */
+        .toast-enter {
+            animation: toastSlide 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes toastSlide {
+            0% { opacity: 0; transform: translate(-50%, 16px); }
+            100% { opacity: 1; transform: translate(-50%, 0); }
+        }
+
+        /* Hide scrollbars cleanly */
+        textarea::-webkit-scrollbar {
+            width: 4px;
+        }
+        textarea::-webkit-scrollbar-thumb {
+            background: rgba(219, 130, 148, 0.25);
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="text-stone-800 relative flex flex-col justify-between min-h-screen">
+
+    <!-- Soft Ambient Background Orbs -->
+    <div class="ambient-blob bg-rose-200 w-72 h-72 -top-16 -left-16"></div>
+    <div class="ambient-blob bg-amber-100 w-80 h-80 top-1/3 -right-24" style="animation-delay: -5s;"></div>
+    <div class="ambient-blob bg-purple-100 w-72 h-72 bottom-0 left-1/4" style="animation-delay: -10s;"></div>
+
+    <!-- Main App Container -->
+    <main class="relative z-10 flex-1 flex flex-col items-center justify-center w-full px-4 py-8 sm:px-6">
+
+        <!-- Loading State -->
+        <div id="loading-view" class="flex flex-col items-center justify-center space-y-3 text-stone-400">
+            <div class="w-8 h-8 border-2 border-rose-200 border-t-rose-400 rounded-full animate-spin"></div>
+            <p class="text-sm font-medium tracking-wide">Connecting to LoveNote...</p>
+        </div>
+
+        <!-- ============================================
+             SENDER VIEW (For Her - Samsung / Mac)
+             ============================================ -->
+        <section id="sender-view" class="hidden w-full max-w-md space-y-5">
+            <!-- Header -->
+            <div class="text-center space-y-1.5">
+                <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-white/80 shadow-sm border border-rose-100 mb-1">
+                    <span class="text-2xl">💌</span>
+                </div>
+                <h1 class="font-serif-romantic text-3xl text-stone-800 tracking-tight">LoveNote</h1>
+                <p class="text-xs sm:text-sm text-stone-500">Send a sweet one-way note straight to his home screen.</p>
+            </div>
+
+            <!-- Composer Card -->
+            <div class="glass-card rounded-3xl p-5 sm:p-6 space-y-5">
+                <!-- Mood / Emoji Tag Selector -->
+                <div class="space-y-2">
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-stone-400">Mood</label>
+                    <div id="mood-selector" class="flex flex-wrap gap-2">
+                        <button type="button" data-emoji="❤️" data-label="Miss you" class="mood-btn active px-3 py-1.5 rounded-full text-xs font-medium border transition-all duration-200 bg-rose-500 text-white border-rose-500 shadow-sm">❤️ Miss you</button>
+                        <button type="button" data-emoji="☀️" data-label="Good morning" class="mood-btn px-3 py-1.5 rounded-full text-xs font-medium border transition-all duration-200 bg-white/70 text-stone-600 border-stone-200/80 hover:bg-rose-50">☀️ Good morning</button>
+                        <button type="button" data-emoji="☕" data-label="Coffee break" class="mood-btn px-3 py-1.5 rounded-full text-xs font-medium border transition-all duration-200 bg-white/70 text-stone-600 border-stone-200/80 hover:bg-rose-50">☕ Coffee break</button>
+                        <button type="button" data-emoji="✨" data-label="Thinking of you" class="mood-btn px-3 py-1.5 rounded-full text-xs font-medium border transition-all duration-200 bg-white/70 text-stone-600 border-stone-200/80 hover:bg-rose-50">✨ Thinking of you</button>
+                        <button type="button" data-emoji="🌙" data-label="Good night" class="mood-btn px-3 py-1.5 rounded-full text-xs font-medium border transition-all duration-200 bg-white/70 text-stone-600 border-stone-200/80 hover:bg-rose-50">🌙 Good night</button>
+                    </div>
+                </div>
+
+                <!-- Message Text Area -->
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <label for="note-input" class="block text-xs font-semibold uppercase tracking-wider text-stone-400">Your Note</label>
+                        <span id="char-counter" class="text-xs font-medium text-stone-400 tabular-nums">0 / 200</span>
+                    </div>
+                    <textarea
+                        id="note-input"
+                        rows="4"
+                        maxlength="200"
+                        placeholder="Write something sweet..."
+                        class="w-full rounded-2xl bg-white/80 border border-stone-200/80 p-4 text-stone-700 placeholder-stone-400 text-base leading-relaxed focus:outline-none focus:ring-2 focus:ring-rose-300/60 focus:border-rose-300 transition resize-none shadow-inner"
+                    ></textarea>
+                </div>
+
+                <!-- Primary Send Button -->
+                <button
+                    id="send-btn"
+                    type="button"
+                    class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-rose-400 via-rose-500 to-pink-500 text-white font-semibold text-sm sm:text-base shadow-lg shadow-rose-300/40 hover:shadow-rose-400/50 active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                    <span id="send-btn-text">Send to Widget</span>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5"/>
+                    </svg>
+                </button>
+
+                <!-- Share Widget Link -->
+                <div class="pt-1 flex justify-center">
+                    <button
+                        id="share-link-btn"
+                        type="button"
+                        class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 hover:text-rose-500 transition px-3 py-1.5 rounded-full hover:bg-rose-50/70"
+                    >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244"/>
+                        </svg>
+                        <span>Share Widget Link</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Live Preview of His Home Screen Widget -->
+            <div class="space-y-2 pt-1">
+                <div class="flex items-center justify-between px-1">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-stone-400">Live on his widget</span>
+                    <span class="inline-flex items-center gap-1 text-[11px] text-emerald-600 font-medium">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                        Synced
+                    </span>
+                </div>
+                <div class="glass-card rounded-2xl p-4 flex items-start gap-3.5">
+                    <div id="preview-emoji" class="w-10 h-10 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-xl shrink-0">
+                        ❤️
+                    </div>
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <span id="preview-label" class="text-[11px] font-semibold text-rose-500 uppercase tracking-wide">Miss you</span>
+                            <span id="preview-time" class="text-[11px] text-stone-400 shrink-0">Just now</span>
+                        </div>
+                        <p id="preview-message" class="text-sm text-stone-700 leading-relaxed break-words">No note sent yet. Write your first one above!</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ============================================
+             WIDGET VIEW (For Him - iPhone Home Screen)
+             Strictly ONE-WAY: No input, no reply button
+             ============================================ -->
+        <section id="widget-view" class="hidden w-full max-w-sm">
+            <div id="widget-card" class="glass-card rounded-[2.25rem] p-7 sm:p-8 flex flex-col justify-between min-h-[280px] sm:min-h-[300px] relative overflow-hidden">
+                <!-- Decorative Corner Glow -->
+                <div class="absolute -top-12 -right-12 w-32 h-32 rounded-full bg-rose-200/40 blur-2xl pointer-events-none"></div>
+
+                <!-- Top Row: Emoji Badge & Live Timestamp -->
+                <div class="relative z-10 flex items-center justify-between gap-3">
+                    <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/80 border border-rose-100/80 shadow-sm">
+                        <span id="widget-emoji" class="text-base leading-none">❤️</span>
+                        <span id="widget-label" class="text-xs font-semibold tracking-wide text-rose-500">Miss you</span>
+                    </div>
+                    <span id="widget-time" class="text-xs font-medium text-stone-400">Waiting...</span>
+                </div>
+
+                <!-- Center Message -->
+                <div id="widget-message-container" class="relative z-10 my-8">
+                    <p id="widget-message" class="font-serif-romantic text-2xl sm:text-[1.7rem] leading-snug text-stone-800 tracking-tight break-words">
+                        Waiting for your first LoveNote...
+                    </p>
+                </div>
+
+                <!-- Bottom Row: Subtle Signature -->
+                <div class="relative z-10 flex items-center justify-between pt-2 border-t border-stone-200/50">
+                    <span class="text-[11px] font-medium uppercase tracking-widest text-stone-400">LoveNote</span>
+                    <span class="inline-flex items-center gap-1.5 text-[11px] text-stone-400">
+                        <span class="w-1.5 h-1.5 rounded-full bg-rose-300"></span>
+                        One-way note
+                    </span>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Subtle Mode Toggle Footer (for easy testing) -->
+    <footer class="relative z-10 w-full py-4 flex justify-center">
+        <button
+            id="mode-toggle-btn"
+            type="button"
+            class="text-[11px] font-medium text-stone-400 hover:text-stone-600 transition px-3 py-1 rounded-full hover:bg-white/50"
+        >
+            Switch to Widget View
+        </button>
+    </footer>
+
+    <!-- Toast Notification Container -->
+    <div id="toast" class="hidden fixed bottom-10 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-full bg-stone-800/90 backdrop-blur-md text-white text-xs sm:text-sm font-medium shadow-xl whitespace-nowrap">
+        Sent to his widget!
+    </div>
+
+    <!-- Firebase SDK (v11.6.1 Modular) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- App State ---
+        const MAX_CHARS = 200;
+        let selectedEmoji = "❤️";
+        let selectedLabel = "Miss you";
+        let currentMode = "sender";
+        let latestNoteData = null;
+        let relativeTimeInterval = null;
+        let toastTimeout = null;
+
+        // --- DOM Elements ---
+        const loadingView = document.getElementById("loading-view");
+        const senderView = document.getElementById("sender-view");
+        const widgetView = document.getElementById("widget-view");
+        const modeToggleBtn = document.getElementById("mode-toggle-btn");
+
+        // Sender Elements
+        const moodButtons = document.querySelectorAll(".mood-btn");
+        const noteInput = document.getElementById("note-input");
+        const charCounter = document.getElementById("char-counter");
+        const sendBtn = document.getElementById("send-btn");
+        const sendBtnText = document.getElementById("send-btn-text");
+        const shareLinkBtn = document.getElementById("share-link-btn");
+        const previewEmoji = document.getElementById("preview-emoji");
+        const previewLabel = document.getElementById("preview-label");
+        const previewTime = document.getElementById("preview-time");
+        const previewMessage = document.getElementById("preview-message");
+
+        // Widget Elements
+        const widgetEmoji = document.getElementById("widget-emoji");
+        const widgetLabel = document.getElementById("widget-label");
+        const widgetTime = document.getElementById("widget-time");
+        const widgetMessageContainer = document.getElementById("widget-message-container");
+        const widgetMessage = document.getElementById("widget-message");
+        const toastEl = document.getElementById("toast");
+
+        // --- Helper: Show Toast ---
+        function showToast(message) {
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toastEl.textContent = message;
+            toastEl.classList.remove("hidden");
+            toastEl.classList.remove("toast-enter");
+            void toastEl.offsetWidth; // trigger reflow
+            toastEl.classList.add("toast-enter");
+            toastTimeout = setTimeout(() => {
+                toastEl.classList.add("hidden");
+            }, 2800);
+        }
+
+        // --- Helper: Format Relative Time ---
+        function formatRelativeTime(timestampMs) {
+            if (!timestampMs) return "Waiting...";
+            const diffSec = Math.floor((Date.now() - timestampMs) / 1000);
+            if (diffSec < 45) return "Just now";
+            const diffMin = Math.floor(diffSec / 60);
+            if (diffMin < 60) return `${diffMin} min${diffMin === 1 ? "" : "s"} ago`;
+            const diffHr = Math.floor(diffMin / 60);
+            if (diffHr < 24) return `${diffHr} hr${diffHr === 1 ? "" : "s"} ago`;
+            const diffDays = Math.floor(diffHr / 24);
+            return `${diffDays} day${diffDays === 1 ? "" : "s"} ago`;
+        }
+
+        // --- Helper: Update UI Views based on Mode ---
+        function applyMode(mode) {
+            currentMode = mode === "widget" ? "widget" : "sender";
+            loadingView.classList.add("hidden");
+
+            if (currentMode === "widget") {
+                senderView.classList.add("hidden");
+                widgetView.classList.remove("hidden");
+                modeToggleBtn.textContent = "Switch to Sender View";
+            } else {
+                widgetView.classList.add("hidden");
+                senderView.classList.remove("hidden");
+                modeToggleBtn.textContent = "Switch to Widget View";
+            }
+        }
+
+        // --- Helper: Render Live Note to Both Preview & Widget ---
+        function renderNote(data, animate = false) {
+            if (!data || !data.text) return;
+
+            latestNoteData = data;
+            const emoji = data.emoji || "❤️";
+            const label = data.label || "LoveNote";
+            const timeText = formatRelativeTime(data.timestamp);
+
+            // Update Sender Live Preview
+            previewEmoji.textContent = emoji;
+            previewLabel.textContent = label;
+            previewTime.textContent = timeText;
+            previewMessage.textContent = data.text;
+
+            // Update Widget View
+            widgetEmoji.textContent = emoji;
+            widgetLabel.textContent = label;
+            widgetTime.textContent = timeText;
+            widgetMessage.textContent = data.text;
+
+            if (animate) {
+                widgetMessageContainer.classList.remove("note-fade");
+                void widgetMessageContainer.offsetWidth;
+                widgetMessageContainer.classList.add("note-fade");
+            }
+        }
+
+        // --- Initialize Mode from URL ---
+        const urlParams = new URLSearchParams(window.location.search);
+        const initialMode = urlParams.get("mode") === "widget" ? "widget" : "sender";
+
+        // --- Mood Selector Logic ---
+        moodButtons.forEach((btn) => {
+            btn.addEventListener("click", () => {
+                moodButtons.forEach((b) => {
+                    b.classList.remove("active", "bg-rose-500", "text-white", "border-rose-500", "shadow-sm");
+                    b.classList.add("bg-white/70", "text-stone-600", "border-stone-200/80");
+                });
+                btn.classList.add("active", "bg-rose-500", "text-white", "border-rose-500", "shadow-sm");
+                btn.classList.remove("bg-white/70", "text-stone-600", "border-stone-200/80");
+                selectedEmoji = btn.dataset.emoji;
+                selectedLabel = btn.dataset.label;
+            });
+        });
+
+        // --- Character Counter Logic ---
+        noteInput.addEventListener("input", () => {
+            const len = noteInput.value.length;
+            charCounter.textContent = `${len} / ${MAX_CHARS}`;
+            if (len >= MAX_CHARS) {
+                charCounter.classList.add("text-rose-500");
+            } else {
+                charCounter.classList.remove("text-rose-500");
+            }
+        });
+
+        // --- Copy Share Widget Link ---
+        shareLinkBtn.addEventListener("click", () => {
+            const widgetUrl = `${window.location.origin}${window.location.pathname}?mode=widget`;
+            const tempInput = document.createElement("input");
+            tempInput.value = widgetUrl;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            try {
+                document.execCommand("copy");
+                showToast("Widget link copied!");
+            } catch (err) {
+                showToast("Couldn't copy link");
+            }
+            document.body.removeChild(tempInput);
+        });
+
+        // --- Toggle Mode Button (Testing) ---
+        modeToggleBtn.addEventListener("click", () => {
+            const nextMode = currentMode === "sender" ? "widget" : "sender";
+            applyMode(nextMode);
+            const newUrl = new URL(window.location.href);
+            newUrl.searchParams.set("mode", nextMode);
+            window.history.replaceState({}, "", newUrl);
+        });
+
+        // --- Firebase Setup (Rule 1, 2, 3 Compliant) ---
+        let db = null;
+        let currentUser = null;
+        const appId = typeof __app_id !== "undefined" ? __app_id : "lovenote-default";
+
+        async function initApp() {
+            try {
+                if (typeof __firebase_config === "undefined") {
+                    throw new Error("Firebase config not found.");
+                }
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                const auth = getAuth(app);
+                db = getFirestore(app);
+
+                // RULE 3: Authenticate FIRST before any Firestore operation
+                if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+
+                // Reveal the UI once ready
+                applyMode(initialMode);
+
+                // RULE 1: Strict public artifact path so both phones sync seamlessly
+                const noteDocRef = doc(db, "artifacts", appId, "public", "data", "notes", "latest");
+
+                // Real-time listener
+                let isFirstSnapshot = true;
+                onSnapshot(
+                    noteDocRef,
+                    (snapshot) => {
+                        if (snapshot.exists()) {
+                            renderNote(snapshot.data(), !isFirstSnapshot);
+                        }
+                        isFirstSnapshot = false;
+                    },
+                    (error) => {
+                        console.error("Firestore listener error:", error);
+                    }
+                );
+
+                // Keep relative timestamps fresh every 30 seconds
+                relativeTimeInterval = setInterval(() => {
+                    if (latestNoteData && latestNoteData.timestamp) {
+                        const updatedTime = formatRelativeTime(latestNoteData.timestamp);
+                        previewTime.textContent = updatedTime;
+                        widgetTime.textContent = updatedTime;
+                    }
+                }, 30000);
+
+                // --- Send Note Handler ---
+                sendBtn.addEventListener("click", async () => {
+                    if (!currentUser) return;
+                    const text = noteInput.value.trim();
+                    if (!text) {
+                        showToast("Write a little note first 💌");
+                        noteInput.focus();
+                        return;
+                    }
+
+                    sendBtn.disabled = true;
+                    sendBtnText.textContent = "Sending...";
+
+                    try {
+                        const payload = {
+                            text: text,
+                            emoji: selectedEmoji,
+                            label: selectedLabel,
+                            timestamp: Date.now()
+                        };
+                        await setDoc(noteDocRef, payload);
+                        noteInput.value = "";
+                        charCounter.textContent = `0 / ${MAX_CHARS}`;
+                        charCounter.classList.remove("text-rose-500");
+                        showToast("Sent to his widget! ✨");
+                    } catch (err) {
+                        console.error("Error sending note:", err);
+                        showToast("Could not send. Try again.");
+                    } finally {
+                        sendBtn.disabled = false;
+                        sendBtnText.textContent = "Send to Widget";
+                    }
+                });
+
+            } catch (error) {
+                console.error("App initialization error:", error);
+                applyMode(initialMode);
+                showToast("Offline preview mode");
+            }
+        }
+
+        window.addEventListener("load", initApp);
+    </script>
+</body>
+</html>
