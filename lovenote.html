@@ -255,11 +255,8 @@
         Sent to his widget!
     </div>
 
-    <!-- Firebase SDK (v11.6.1 Modular) -->
+    <!-- ntfy.sh Pub/Sub Integration (No backend required) -->
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // --- App State ---
         const MAX_CHARS = 200;
@@ -366,8 +363,11 @@
             }
         }
 
-        // --- Initialize Mode from URL ---
+        // --- Initialize Mode & Topic from URL ---
+        const DEFAULT_NTFY_TOPIC = "love-note";
         const urlParams = new URLSearchParams(window.location.search);
+        const ntfyTopic = (urlParams.get("topic") || DEFAULT_NTFY_TOPIC).trim() || DEFAULT_NTFY_TOPIC;
+        const ntfyBaseUrl = `https://ntfy.sh/${encodeURIComponent(ntfyTopic)}`;
         const initialMode = urlParams.get("mode") === "widget" ? "widget" : "sender";
 
         // --- Mood Selector Logic ---
@@ -396,8 +396,24 @@
         });
 
         // --- Copy Share Widget Link ---
-        shareLinkBtn.addEventListener("click", () => {
-            const widgetUrl = `${window.location.origin}${window.location.pathname}?mode=widget`;
+        shareLinkBtn.addEventListener("click", async () => {
+            const shareUrl = new URL(window.location.href);
+            shareUrl.searchParams.set("mode", "widget");
+            if (ntfyTopic !== DEFAULT_NTFY_TOPIC) {
+                shareUrl.searchParams.set("topic", ntfyTopic);
+            }
+            const widgetUrl = shareUrl.toString();
+
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(widgetUrl);
+                    showToast("Widget link copied!");
+                    return;
+                }
+            } catch {
+                // Fall back to execCommand below
+            }
+
             const tempInput = document.createElement("input");
             tempInput.value = widgetUrl;
             document.body.appendChild(tempInput);
@@ -420,99 +436,130 @@
             window.history.replaceState({}, "", newUrl);
         });
 
-        // --- Firebase Setup (Rule 1, 2, 3 Compliant) ---
-        let db = null;
-        let currentUser = null;
-        const appId = typeof __app_id !== "undefined" ? __app_id : "lovenote-default";
+        // --- ntfy.sh Pub/Sub Setup ---
+        let lastMessageId = null;
+        let eventSource = null;
+
+        function parseNtfyEvent(raw) {
+            if (!raw || raw.event !== "message" || !raw.message) return null;
+            try {
+                const parsed = JSON.parse(raw.message);
+                if (parsed && typeof parsed.text === "string" && parsed.text.trim()) {
+                    return {
+                        text: parsed.text,
+                        emoji: parsed.emoji || "❤️",
+                        label: parsed.label || "LoveNote",
+                        timestamp: parsed.timestamp || (raw.time ? raw.time * 1000 : Date.now())
+                    };
+                }
+            } catch {
+                // Plain-text message (e.g. from `curl -d "Hi" https://ntfy.sh/love-note`)
+            }
+            return {
+                text: raw.message,
+                emoji: "💌",
+                label: "LoveNote",
+                timestamp: raw.time ? raw.time * 1000 : Date.now()
+            };
+        }
+
+        async function loadLatestCachedNote() {
+            try {
+                const response = await fetch(`${ntfyBaseUrl}/json?poll=1&since=all`);
+                if (!response.ok) return;
+                const body = await response.text();
+                const lines = body.trim().split("\n").filter(Boolean);
+                for (let i = lines.length - 1; i >= 0; i--) {
+                    const raw = JSON.parse(lines[i]);
+                    const note = parseNtfyEvent(raw);
+                    if (note) {
+                        lastMessageId = raw.id || null;
+                        renderNote(note, false);
+                        break;
+                    }
+                }
+            } catch (error) {
+                console.error("Failed to load cached note:", error);
+            }
+        }
+
+        function subscribeToNtfy() {
+            if (eventSource) eventSource.close();
+            eventSource = new EventSource(`${ntfyBaseUrl}/sse`);
+            eventSource.addEventListener("message", (event) => {
+                try {
+                    const raw = JSON.parse(event.data);
+                    if (raw.id && raw.id === lastMessageId) return;
+                    const note = parseNtfyEvent(raw);
+                    if (note) {
+                        lastMessageId = raw.id || null;
+                        renderNote(note, true);
+                    }
+                } catch (error) {
+                    console.error("Error parsing ntfy message:", error);
+                }
+            });
+            eventSource.onerror = (error) => {
+                console.warn("ntfy SSE connection interrupted; browser will auto-reconnect.", error);
+            };
+        }
 
         async function initApp() {
-            try {
-                if (typeof __firebase_config === "undefined") {
-                    throw new Error("Firebase config not found.");
+            // Reveal the UI immediately
+            applyMode(initialMode);
+
+            // Load latest cached note, then listen for real-time updates
+            await loadLatestCachedNote();
+            subscribeToNtfy();
+
+            // Keep relative timestamps fresh every 30 seconds
+            relativeTimeInterval = setInterval(() => {
+                if (latestNoteData && latestNoteData.timestamp) {
+                    const updatedTime = formatRelativeTime(latestNoteData.timestamp);
+                    previewTime.textContent = updatedTime;
+                    widgetTime.textContent = updatedTime;
                 }
-                const firebaseConfig = JSON.parse(__firebase_config);
-                const app = initializeApp(firebaseConfig);
-                const auth = getAuth(app);
-                db = getFirestore(app);
+            }, 30000);
 
-                // RULE 3: Authenticate FIRST before any Firestore operation
-                if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
-                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
-                    currentUser = cred.user;
-                } else {
-                    const cred = await signInAnonymously(auth);
-                    currentUser = cred.user;
+            // --- Send Note Handler ---
+            sendBtn.addEventListener("click", async () => {
+                const text = noteInput.value.trim();
+                if (!text) {
+                    showToast("Write a little note first 💌");
+                    noteInput.focus();
+                    return;
                 }
 
-                // Reveal the UI once ready
-                applyMode(initialMode);
+                sendBtn.disabled = true;
+                sendBtnText.textContent = "Sending...";
 
-                // RULE 1: Strict public artifact path so both phones sync seamlessly
-                const noteDocRef = doc(db, "artifacts", appId, "public", "data", "notes", "latest");
-
-                // Real-time listener
-                let isFirstSnapshot = true;
-                onSnapshot(
-                    noteDocRef,
-                    (snapshot) => {
-                        if (snapshot.exists()) {
-                            renderNote(snapshot.data(), !isFirstSnapshot);
-                        }
-                        isFirstSnapshot = false;
-                    },
-                    (error) => {
-                        console.error("Firestore listener error:", error);
+                try {
+                    const payload = {
+                        text: text,
+                        emoji: selectedEmoji,
+                        label: selectedLabel,
+                        timestamp: Date.now()
+                    };
+                    const response = await fetch(ntfyBaseUrl, {
+                        method: "POST",
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) {
+                        throw new Error(`ntfy returned HTTP ${response.status}`);
                     }
-                );
-
-                // Keep relative timestamps fresh every 30 seconds
-                relativeTimeInterval = setInterval(() => {
-                    if (latestNoteData && latestNoteData.timestamp) {
-                        const updatedTime = formatRelativeTime(latestNoteData.timestamp);
-                        previewTime.textContent = updatedTime;
-                        widgetTime.textContent = updatedTime;
-                    }
-                }, 30000);
-
-                // --- Send Note Handler ---
-                sendBtn.addEventListener("click", async () => {
-                    if (!currentUser) return;
-                    const text = noteInput.value.trim();
-                    if (!text) {
-                        showToast("Write a little note first 💌");
-                        noteInput.focus();
-                        return;
-                    }
-
-                    sendBtn.disabled = true;
-                    sendBtnText.textContent = "Sending...";
-
-                    try {
-                        const payload = {
-                            text: text,
-                            emoji: selectedEmoji,
-                            label: selectedLabel,
-                            timestamp: Date.now()
-                        };
-                        await setDoc(noteDocRef, payload);
-                        noteInput.value = "";
-                        charCounter.textContent = `0 / ${MAX_CHARS}`;
-                        charCounter.classList.remove("text-rose-500");
-                        showToast("Sent to his widget! ✨");
-                    } catch (err) {
-                        console.error("Error sending note:", err);
-                        showToast("Could not send. Try again.");
-                    } finally {
-                        sendBtn.disabled = false;
-                        sendBtnText.textContent = "Send to Widget";
-                    }
-                });
-
-            } catch (error) {
-                console.error("App initialization error:", error);
-                applyMode(initialMode);
-                showToast("Offline preview mode");
-            }
+                    renderNote(payload, false);
+                    noteInput.value = "";
+                    charCounter.textContent = `0 / ${MAX_CHARS}`;
+                    charCounter.classList.remove("text-rose-500");
+                    showToast("Sent to his widget! ✨");
+                } catch (err) {
+                    console.error("Error sending note:", err);
+                    showToast("Could not send. Try again.");
+                } finally {
+                    sendBtn.disabled = false;
+                    sendBtnText.textContent = "Send to Widget";
+                }
+            });
         }
 
         window.addEventListener("load", initApp);
