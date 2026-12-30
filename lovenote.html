@@ -540,9 +540,13 @@
                         label: selectedLabel,
                         timestamp: Date.now()
                     };
-                    const response = await fetch(ntfyBaseUrl, {
+                    const response = await fetch("/.netlify/functions/send", {
                         method: "POST",
-                        body: JSON.stringify(payload)
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            topic: ntfyTopic,
+                            payload
+                        })
                     });
                     if (!response.ok) {
                         throw new Error(`ntfy returned HTTP ${response.status}`);
